@@ -13,16 +13,53 @@ class mecanum_kinematics:
 
         # TODO Part 1: Complete the missing parts
         self.r=wheel_radius
-        self.lx=...
-        self.ly=...
+        self.lx=lx 
+        self.ly=ly
         self.max_wheel_speed=max_wheel_speed
-
 
     # body twist (vx, vy, w) -> wheel angular speeds [rad/s], numpy array (fl, fr, rl, rr)
     def inverse_kinematics(self, vx, vy, w):
         # TODO Part 1: implement the inverse kinematics
         # (body twist -> wheel angular velocities in order).
-        return ...
+        
+        GAMMA = np.pi / 4  # 45 degrees in radians (angle of wheels)
+        NUM_WHEELS = 4
+        wheel_speeds = np.zeros(NUM_WHEELS)
+
+        
+        # create arr for 4 wheels 
+        robot_wheels = [ 
+            [self.lx, self.ly, -GAMMA], # fl 
+            [self.lx, -self.ly, GAMMA], # fr 
+            [-self.lx, self.ly, GAMMA], # rl 
+            [-self.lx, -self.ly, -GAMMA] # rr 
+        ]
+
+        # iterate through the wheels 
+        for i in range(NUM_WHEELS): 
+            x_i, y_i, gamma_i = robot_wheels[i]
+
+            # note that beta_i here = 0 since wheel frames align with robot frame 
+            # This means that g_i(theta) = 
+            # [ cos(th), sin(th), -y_i, 
+            # -sin(th), cos(th), x_i,]
+
+            # multiplying by qdot = xdot, ydot, thdot gives us the wheel speed in the wheel frame
+            # vx_i = xdot*cos(th) + ydot*sin(th) - w * y_i
+            # vy_i = -sin(th)*xdot + cos(th)*ydot + w * x_i
+            # but we know vy = -sin(th)*xdot + cos(th)*ydot
+            # and vx = xdot*cos(th) + ydot*sin(th)
+
+            # which yields 
+            vx_i = vx - w * y_i
+            vy_i = vy + w * x_i
+
+            # find the driving velocity based on eqn from class
+            v_drive = vx_i + np.tan(gamma_i) * vy_i
+
+            wheel_speeds[i] = v_drive / self.r
+
+        return wheel_speeds
 
 
     # Scale ALL the wheels by the same factor so that the fastest one respects
