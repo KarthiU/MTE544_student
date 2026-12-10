@@ -22,12 +22,14 @@ class mecanum_kinematics:
         # TODO Part 1: implement the inverse kinematics
         # (body twist -> wheel angular velocities in order).
         
-        GAMMA = np.pi / 4  # 45 degrees in radians (angle of wheels)
+        GAMMA = np.pi / 4  # 45 degrees in radians (angle of rollers)
         NUM_WHEELS = 4
         wheel_speeds = np.zeros(NUM_WHEELS)
 
         
-        # create arr for 4 wheels 
+        # create arr for 4 wheels
+        # order is front left, front right back right back left 
+        # gamma, lx, and ly derived from given diagram 
         robot_wheels = [ 
             [self.lx, self.ly, -GAMMA], # fl 
             [self.lx, -self.ly, GAMMA], # fr 
@@ -37,26 +39,44 @@ class mecanum_kinematics:
 
         # iterate through the wheels 
         for i in range(NUM_WHEELS): 
-            x_i, y_i, gamma_i = robot_wheels[i]
+            x_i, y_i, gamma_i = robot_wheels[i] 
+            # DERIVATAION 
+            # for single wheel (from lectures)
+            #
+            # v^w = [v_x^w] = v_drive [1] + v_slide [-sin(gamma)]
+            #       [v_y^w]           [0]           [ cos(gamma)]
+            #
+            # v_drive = v_x^w + v_y^w sin(gamma)/cos(gamma) = v_x^w + v_y^w tan(gamma)
+            # u = v_drive/r
+            # Note that we are provided v_x^r, v_y^r, w body twists of the base link
 
-            # note that beta_i here = 0 since wheel frames align with robot frame 
-            # This means that g_i(theta) = 
-            # [ cos(th), sin(th), -y_i, 
-            # -sin(th), cos(th), x_i,]
+            # Movement of robot in relation to ith wheel
+            # (v^i)^s = w_hat(p_i^s - q)+ v^s  = w_hat R_r^s p_i^r + v^s
 
-            # multiplying by qdot = xdot, ydot, thdot gives us the wheel speed in the wheel frame
-            # vx_i = xdot*cos(th) + ydot*sin(th) - w * y_i
-            # vy_i = -sin(th)*xdot + cos(th)*ydot + w * x_i
-            # but we know vy = -sin(th)*xdot + cos(th)*ydot
-            # and vx = xdot*cos(th) + ydot*sin(th)
+            # Also, (v^i)^s = R_{w_i}^s (v^i)^{w_i} = R_r^s R_{w_i}^r (v^i)^{w_i}
+            # And using our diagram we can built the following rotation matrices 
+            # R_r^s = [cos(theta) -sin(theta)]    R_{w_i}^r = [cos(beta_i) -sin(beta_i)] = I
+            #         [sin(theta)  cos(theta)]                [sin(beta_i)  cos(beta_i)]
 
-            # which yields 
+            # Rearranging & plugging in our 1st eqn of (v^i)^s
+            #
+            # (v^i)^{w_i} = (R_r^s)^T w_hat R_r^s p_i^r + (R_r^s)^T v^s
+            #             = w_hat p_i^r + v^r (reduced via trig identiies and identificaiton)
+            #
+            # [(v_x^i)^{w_i}] = [0 -w] [x_i^r] + [v_x^r]
+            # [(v_y^i)^{w_i}]   [w  0] [y_i^r]   [v_y^r]
+            #
+            # (v_x^i)^{w_i} = v_x^r - w y_i^r
+            # (v_y^i)^{w_i} = v_y^r + w x_i^r
+
             vx_i = vx - w * y_i
             vy_i = vy + w * x_i
 
-            # find the driving velocity based on eqn from class
+            # then from before, where we found
+            # v_{drive,i} = (v_x^i)^{w_i} +  tan(gamma_i)*  (v_y^i)^{w_i}
             v_drive = vx_i + np.tan(gamma_i) * vy_i
 
+            # u_i = v_{drive,i}/r = [v_x^r - w y_i^r + (v_y^r + w x_i^r) tan(gamma_i)]/r
             wheel_speeds[i] = v_drive / self.r
 
         return wheel_speeds
