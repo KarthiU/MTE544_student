@@ -19,7 +19,7 @@ def plot_errors(filenames="robotPose.csv", labels=None, save=False, navigation=F
         first_stamp=d["stamp"][0]
 
         if "gt_x" in d and "loc_x" in d:
-            # Match the report's navigation interval when requested.
+            # When requested, restrict evaluation data to the controller logging interval
             if navigation:
                 folder=os.path.dirname(filename)
                 pid_file=os.path.join(folder, "linear.csv")
