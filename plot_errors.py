@@ -1,59 +1,78 @@
+import os
+import csv
+import argparse
+import numpy as np
 import matplotlib.pyplot as plt
 from utilities import FileReader
 
 
+def plot_errors(filenames="robotPose.csv", labels=None, save=False, navigation=False, title=None):
 
+    if isinstance(filenames, str):
+        filenames=[filenames]
 
-def plot_errors(filename="robotPose.csv"):
-    
-    headers, values=FileReader(filename).read_file()
-        
-#    angular_data=FileReader("angular.csv")
-#    linear_data=FileReader("linear.csv")
-#
-#
-#
-#    headers_angular, angular_values=angular_data.read_file()
-#    headers_linear, linear_values=linear_data.read_file()
-#
-#
-#    first_stamp=angular_values[0][-1]
-#    
-#    time_list=[]
-#    
-#    for ang_value in angular_values:
-#        time_list.append(ang_value[-1] - first_stamp)
-#        
-#
-#
-#
-#    for i in range(0, len(headers_angular) - 1):
-#        plt.plot(time_list, [ang[i] for ang in angular_values], label=headers_angular[i]+" angular")
-#    
-#    for i in range(0, len(headers_linear) - 1):
-#        plt.plot(time_list, [lin[i] for lin in linear_values], label=headers_linear[i]+ " linear")
-#
+    for i, filename in enumerate(filenames):
+        headers, values=FileReader(filename).read_file()
+        data=np.array(values)
+        d={h: data[:, j] for j, h in enumerate(headers)}
+        label=labels[i] if labels else os.path.basename(os.path.dirname(filename)) or os.path.basename(filename)
+        first_stamp=d["stamp"][0]
 
-    
-    time_list=[]
-    
-    first_stamp=values[0][-1]
-    
-    for val in values:
-        time_list.append(val[-1] - first_stamp)
+        if "gt_x" in d and "loc_x" in d:
+            # Match the report's navigation interval when requested.
+            if navigation:
+                folder=os.path.dirname(filename)
+                pid_file=os.path.join(folder, "linear.csv")
+                if not os.path.exists(pid_file):
+                    pid_file=os.path.join(folder, "angular.csv")
+                with open(pid_file, newline="") as file:
+                    stamps=[float(row["stamp"]) / 1e9 for row in csv.DictReader(file, skipinitialspace=True)]
+                first_stamp=stamps[0]
+                keep=(d["stamp"] >= first_stamp - 1e-9) & (d["stamp"] <= stamps[-1] + 1e-9)
+                d={h: column[keep] for h, column in d.items()}
+                if len(d["stamp"]) == 0:
+                    raise ValueError("No evaluation samples in the navigation interval")
 
+            time_list=d["stamp"] - first_stamp
+            # Same localization error as plot_eval.py; do not align it to ground truth.
+            error=np.hypot(d["loc_x"] - d["gt_x"], d["loc_y"] - d["gt_y"])
+            plt.plot(time_list, error, label=label)
+            plt.ylabel("Position error [m]")
+            print(f"{label}: mean {error.mean():.4f} m, max {error.max():.4f} m, final {error[-1]:.4f} m")
+        else:
+            # Keep the original robotPose.csv / PID column plots.
+            if navigation:
+                raise ValueError("--navigation requires an evaluation CSV")
+            time_list=(d["stamp"] - first_stamp) / 1e9
+            for header in headers:
+                if header != "stamp":
+                    name=label + ": " + header if len(filenames) > 1 else header
+                    plt.plot(time_list, d[header], label=name)
 
-
-    for i in range(0, len(headers) - 1):
-        plt.plot(time_list, [lin[i] for lin in values], label= headers[i]+ " linear")
-
+    plt.xlabel("Elapsed navigation simulation time [s]" if navigation else "Elapsed simulation time [s]")
+    if title:
+        plt.title(title)
     plt.legend()
     plt.grid()
+    plt.tight_layout()
+    if save:
+        plt.savefig("position_errors.png", dpi=120)
+        print("saved position_errors.png")
 
-    plt.show()
-    
-    
 
 if __name__=="__main__":
-    import sys
-    plot_errors(sys.argv[1] if len(sys.argv) > 1 else "robotPose.csv")
+    argParser=argparse.ArgumentParser(description="Plot logged values or compare localization position errors")
+    argParser.add_argument("files", nargs="*", default=["robotPose.csv"])
+    argParser.add_argument("--labels", nargs="+", help="one legend label per CSV")
+    argParser.add_argument("--title")
+    argParser.add_argument("--navigation", action="store_true", help="use sibling PID logs for the navigation interval")
+    argParser.add_argument("--save", action="store_true", help="save a PNG instead of showing a window")
+    args=argParser.parse_args()
+
+    if args.labels is not None and len(args.labels) != len(args.files):
+        argParser.error("--labels requires one label per CSV")
+    if args.save:
+        plt.switch_backend("Agg")
+    plot_errors(args.files, args.labels, args.save, args.navigation, args.title)
+    if not args.save:
+        plt.show()
