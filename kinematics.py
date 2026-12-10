@@ -28,7 +28,6 @@ class mecanum_kinematics:
 
         
         # create arr for 4 wheels
-        # order is front left, front right back right back left 
         # gamma, lx, and ly derived from given diagram 
         robot_wheels = [ 
             [self.lx, self.ly, -GAMMA], # fl 
